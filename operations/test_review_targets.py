@@ -65,6 +65,10 @@ class ReviewTargetTests(TestCase):
         bad = ReviewTargetForm(data={'branch': self.south.pk, 'month': '2026-12-01', 'target': 10,
             'weekday_weight': '0', 'weekend_weight': '0', 'weekend_days': ['6']})
         self.assertFalse(bad.is_valid())
+        # A second target for the same branch and month is refused, not a server error, whatever day is typed.
+        again = ReviewTargetForm(data={'branch': self.north.pk, 'month': '2026-12-15', 'target': 5,
+            'weekday_weight': '1', 'weekend_weight': '2', 'weekend_days': ['5', '6']})
+        self.assertFalse(again.is_valid())
 
     def test_dashboards_show_the_bar(self):
         today = timezone.localdate()
