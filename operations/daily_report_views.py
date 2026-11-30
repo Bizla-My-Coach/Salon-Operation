@@ -22,7 +22,7 @@ from .forms import BootstrapMixin
 from .models import Branch, Invoice, InvoiceSettings, SalesInvoice, SalesReportUpload
 from .roster import working_branch
 from .customer_types import simple_flow_enabled
-from .sales_matching import existing_days, match_invoices, phone_key, save_sales_upload, simple_visits
+from .sales_matching import existing_days, match_invoices, phone_key, phone_matching_day, save_sales_upload, simple_visits
 
 HISTORY_DAYS = 14
 FILTERS = [('', 'All'), ('NOT_IN_APP', 'Not in app'), ('AMOUNT_DIFF', 'Amount differs'),
@@ -142,7 +142,7 @@ def _upload(request, branch, day, see_all):
         return back
     span = (f'{upload.first_date:%d %b}' if upload.first_date == upload.last_date
             else f'{upload.first_date:%d %b} – {upload.last_date:%d %b %Y}')
-    if simple_flow_enabled():
+    if simple_flow_enabled() and not (upload.amount_diff_count or upload.format_count):
         messages.success(request, (
             f'Saved {upload.invoice_count} bills for {span}. Matched by phone: {upload.matched_count}, '
             f'not in app: {upload.not_in_app_count}, no phone on bill: {upload.no_phone_count}.'))
@@ -176,7 +176,7 @@ def daily_report(request):
     invoices = match_invoices(
         SalesInvoice.objects.filter(branch=branch, sale_date=day).prefetch_related('lines')
         .select_related('app_visit__customer'), settings)
-    by_phone = simple_flow_enabled()
+    by_phone = phone_matching_day(branch, day)
     filters = PHONE_FILTERS if by_phone else FILTERS
     show = data.get('show', '')
     if show not in dict(filters):
