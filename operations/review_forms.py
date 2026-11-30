@@ -13,26 +13,24 @@ class VersionForm(BootstrapMixin, forms.Form):
 
 class GoogleReviewUpdateForm(BootstrapMixin, forms.Form):
     version = forms.CharField(widget=forms.HiddenInput)
-    customer_followup = forms.ChoiceField(choices=ReviewIssue.CUSTOMER_FOLLOWUP, required=False,
-        initial='NOT_CONTACTED', label='Customer follow-up status')
-    staff_followup = forms.ChoiceField(choices=GoogleReview.STAFF_FOLLOWUP, required=False,
-        initial='NEW', label='Staff follow-up status')
-    justification = forms.CharField(max_length=3000, required=False, label='Justification',
-        widget=forms.Textarea(attrs={'rows': 4}))
+    customer_phone = forms.CharField(max_length=20, required=False, label="Customer's phone number",
+        widget=forms.TextInput(attrs={'type': 'tel', 'inputmode': 'tel', 'autocomplete': 'off', 'placeholder': 'For example 98470 12345'}))
+    call_outcome = forms.ChoiceField(choices=GoogleReview.CALL_OUTCOMES, required=False,
+        widget=forms.RadioSelect, label='Called the customer?')
+    staff_spoken = forms.BooleanField(required=False, label='I spoke to the staff who served them')
+    justification = forms.CharField(max_length=3000, required=False, label='What happened and what was done',
+        widget=forms.Textarea(attrs={'rows': 3, 'placeholder': 'Short note, for example: Customer waited 30 min. Apologised and offered a free hair spa.'}))
 
     def __init__(self, *args, review, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['justification'].required = review.star_rating in (1, 2)
-        self.fields['justification'].help_text = (
-            'Required for 1–2 star reviews.' if self.fields['justification'].required
-            else 'Optional for 3–5 star reviews.'
-        )
+        self.review = review
 
-    def clean_customer_followup(self):
-        return self.cleaned_data['customer_followup'] or 'NOT_CONTACTED'
-
-    def clean_staff_followup(self):
-        return self.cleaned_data['staff_followup'] or 'NEW'
+    def clean_customer_phone(self):
+        value = ' '.join(self.cleaned_data['customer_phone'].split())
+        digits = ''.join(c for c in value if c.isdigit())
+        if value and (len(digits) < 7 or len(digits) > 15 or any(c not in '0123456789 +-()' for c in value)):
+            raise forms.ValidationError('Enter a valid phone number.')
+        return value
 
 
 class ReviewDateRangeForm(BootstrapMixin, forms.Form):

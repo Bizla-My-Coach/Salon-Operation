@@ -393,6 +393,14 @@ class Customer(TimeStamped):
     mobile = models.CharField(max_length=30, blank=True, db_index=True)
     email = models.EmailField(blank=True)
     notes = models.TextField(blank=True)
+    # Latest type picked on a picture card in the simple visit flow; the full
+    # history stays on each VisitAssignment.
+    hair_type = models.CharField(max_length=20, blank=True)
+    skin_type = models.CharField(max_length=20, blank=True)
+    hand_type = models.CharField(max_length=20, blank=True)
+    foot_type = models.CharField(max_length=20, blank=True)
+    # Latest concerns per category, e.g. {"HAIR": ["DANDRUFF"], "SKIN": ["ACNE", "TAN"]}.
+    concerns = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.name
@@ -406,6 +414,9 @@ class Visit(TimeStamped):
     status = models.CharField(max_length=30, choices=STATUS, default="WAITING")
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="visits_created")
     closed_at = models.DateTimeField(null=True, blank=True)
+    # Simple visit flow: family or friends on the same bill.  Each is their own
+    # Customer (sharing the main person's phone) so their types are tracked.
+    guests = models.ManyToManyField(Customer, blank=True, related_name="guest_visits")
     # One-time tokens from the create and assignment forms.  A repeated press
     # of the same form (slow network, double tap) carries the same token, so
     # the server can recognise it and avoid creating a second visit or a
@@ -424,6 +435,62 @@ class Visit(TimeStamped):
             and not active_services.exclude(status="VERIFIED").exists()
             and not Invoice.objects.filter(visit=self, status="COMPLETED").exists()
         )
+
+
+class VisitAssignment(TimeStamped):
+    """Simple visit flow: one staff card on a visit.
+
+    The manager may set the category (Hair, Skin, Mani / Pedi) or leave it for the
+    staff member. The staff member taps a picture card to record the customer's
+    type and concerns; the visit closes when every card is saved. This replaces
+    SOP step execution, verification and invoicing, whose data is untouched.
+    """
+    STATUS = [("ASSIGNED", "Assigned"), ("DONE", "Type recorded"), ("CANCELLED", "Cancelled")]
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="category_assignments")
+    # The person on the visit this card is for: the main customer or a family / friend guest.
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="type_cards", null=True, blank=True)
+    # Blank until the staff member chooses Hair, Skin or Mani / Pedi on the card.
+    category = models.CharField(max_length=10, blank=True)
+    employee = models.ForeignKey(User, on_delete=models.PROTECT, related_name="category_assignments")
+    assigned_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="category_assignments_made")
+    status = models.CharField(max_length=12, choices=STATUS, default="ASSIGNED")
+    assigned_at = models.DateTimeField(default=timezone.now)
+    selected_type = models.CharField(max_length=20, blank=True)
+    concerns = models.JSONField(default=list, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["visit_id", "id"]
+        indexes = [models.Index(fields=["employee", "status"])]
+
+    @property
+    def category_label(self):
+        from .customer_types import CATEGORIES
+        from .customer_types import NAILS, NAILS_LABEL
+        if self.category == NAILS:
+            return NAILS_LABEL
+        return CATEGORIES.get(self.category, {}).get("label", self.category.title()) if self.category else "Any"
+
+    @property
+    def type_label(self):
+        from .customer_types import type_label
+        return type_label(self.category, self.selected_type)
+
+    @property
+    def concern_labels(self):
+        from .customer_types import concern_labels
+        return concern_labels(self.category, self.concerns)
+
+    @property
+    def person(self):
+        return self.customer or self.visit.customer
+
+    @property
+    def self_assigned(self):
+        return self.assigned_by_id == self.employee_id
+
+    def __str__(self):
+        return f"Visit #{self.visit_id} {self.category} - {self.employee}"
 
 
 class VisitService(TimeStamped):
@@ -573,6 +640,19 @@ class FeedbackQuestion(TimeStamped):
 
     def __str__(self):
         return self.text
+
+
+class VisitRating(TimeStamped):
+    """Simple visit flow: the customer taps 1-5 stars on the staff member's phone after the visit."""
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="ratings")
+    employee = models.ForeignKey(User, on_delete=models.PROTECT, related_name="visit_ratings")
+    stars = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["visit", "employee"], name="one_rating_per_visit_staff")]
+
+    def __str__(self):
+        return f"{self.stars}/5 - visit #{self.visit_id}"
 
 
 class Feedback(TimeStamped):
@@ -839,11 +919,51 @@ class GoogleReview(TimeStamped):
     followup_updated_at = models.DateTimeField(null=True, blank=True)
     followup_updated_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True,
         related_name='google_review_updates')
+    CALL_OUTCOMES = [('SPOKE', 'Spoke to customer'), ('NOT_REACHABLE', 'Not reachable')]
+    call_outcome = models.CharField(max_length=16, choices=CALL_OUTCOMES, blank=True)
+    staff_spoken = models.BooleanField(default=False)
+    customer_phone = models.CharField(max_length=20, blank=True)
+    auto_closed = models.BooleanField(default=False)
+
+    # Ratings at or below this need a follow-up; so does any review the analysis flags.
+    NEGATIVE_MAX_STARS = 3
+    AUTO_CLOSE_AFTER = timedelta(hours=24)
+    FOLLOWUP_DUE_AFTER = timedelta(hours=24)
 
     class Meta:
         ordering = ['-google_updated_at', 'id']
         constraints = [models.UniqueConstraint(fields=['environment', 'review_name'], name='unique_google_review_env')]
         indexes = [models.Index(fields=['environment', 'branch', 'sentiment'])]
+
+    @classmethod
+    def negative_q(cls):
+        return models.Q(star_rating__lte=cls.NEGATIVE_MAX_STARS) | models.Q(needs_followup=True)
+
+    @classmethod
+    def closed_q(cls):
+        return models.Q(case__closed_at__isnull=False) | models.Q(case__isnull=True, closed_at__isnull=False,
+            closed_review_version=models.F('google_updated_at'))
+
+    @property
+    def requires_followup(self):
+        return self.star_rating <= self.NEGATIVE_MAX_STARS or self.needs_followup
+
+    @property
+    def arrived_at(self):
+        """When this version of the review reached the app."""
+        return max(self.created_at, self.google_updated_at)
+
+    @property
+    def auto_close_at(self):
+        return self.arrived_at + self.AUTO_CLOSE_AFTER
+
+    @property
+    def followup_due_at(self):
+        return self.arrived_at + self.FOLLOWUP_DUE_AFTER
+
+    @property
+    def followup_overdue(self):
+        return self.requires_followup and not self.is_closed and self.followup_due_at < timezone.now()
 
     @property
     def reviewer_name(self):
@@ -922,7 +1042,7 @@ class GoogleReplyPublication(models.Model):
 
 class GoogleReviewAction(models.Model):
     review = models.ForeignKey(GoogleReview, on_delete=models.PROTECT, related_name='actions')
-    actor = models.ForeignKey(User, on_delete=models.PROTECT)
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True)
     action = models.CharField(max_length=30)
     note = models.TextField(blank=True, max_length=4000)
     review_version = models.DateTimeField()
@@ -991,6 +1111,7 @@ class SalesReportUpload(models.Model):
     not_in_app_count = models.PositiveIntegerField(default=0)
     amount_diff_count = models.PositiveIntegerField(default=0)
     format_count = models.PositiveIntegerField(default=0)
+    no_phone_count = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ['-uploaded_at']
@@ -1001,7 +1122,7 @@ class SalesReportUpload(models.Model):
 
 class SalesInvoice(models.Model):
     MATCH = [('MATCHED', 'Matched'), ('AMOUNT_DIFF', 'Amount differs'),
-             ('NOT_IN_APP', 'Not in app'), ('FORMAT', 'Wrong number format')]
+             ('NOT_IN_APP', 'Not in app'), ('FORMAT', 'Wrong number format'), ('NO_PHONE', 'No phone on bill')]
     upload = models.ForeignKey(SalesReportUpload, on_delete=models.CASCADE, related_name='invoices')
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name='sales_invoices')
     sale_date = models.DateField()
@@ -1023,6 +1144,8 @@ class SalesInvoice(models.Model):
     match_status = models.CharField(max_length=12, choices=MATCH, default='NOT_IN_APP')
     app_invoice = models.ForeignKey(Invoice, on_delete=models.SET_NULL, null=True, blank=True, related_name='sales_rows')
     app_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # Simple visit flow: visits carry no bill, so a bill is matched to the visit with the same phone that day.
+    app_visit = models.ForeignKey('Visit', on_delete=models.SET_NULL, null=True, blank=True, related_name='sales_rows')
 
     class Meta:
         ordering = ['sale_date', 'sold_at', 'pk']
@@ -1048,3 +1171,54 @@ class SalesInvoiceLine(models.Model):
 
     class Meta:
         ordering = ['row_number']
+
+
+class ReviewTarget(TimeStamped):
+    """Monthly Google review target for one branch, spread over the days of the month.
+
+    Each day gets a share of the month's target in proportion to its weight, so a
+    weekend weight of 2 asks for twice as many reviews on a weekend day as on a weekday.
+    """
+    WEEKDAYS = [(0, 'Monday'), (1, 'Tuesday'), (2, 'Wednesday'), (3, 'Thursday'),
+                (4, 'Friday'), (5, 'Saturday'), (6, 'Sunday')]
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='review_targets')
+    month = models.DateField(help_text='Any date in the month. It is saved as the 1st of that month.')
+    target = models.PositiveIntegerField(help_text='Google reviews wanted from this branch in the month.')
+    weekday_weight = models.DecimalField(max_digits=5, decimal_places=2, default=1,
+        validators=[MinValueValidator(0)], help_text='Share for each weekday. 1 is normal.')
+    weekend_weight = models.DecimalField(max_digits=5, decimal_places=2, default=2,
+        validators=[MinValueValidator(0)], help_text='Share for each weekend day. 2 means twice a weekday.')
+    weekend_days = models.CharField(max_length=20, default='5,6',
+        help_text='Which days count as the weekend.')
+
+    class Meta:
+        ordering = ['-month', 'branch__name']
+        constraints = [models.UniqueConstraint(fields=['branch', 'month'], name='unique_review_target_month')]
+
+    def __str__(self):
+        return f'{self.branch} · {self.month:%b %Y} · {self.target} reviews'
+
+    def save(self, *args, **kwargs):
+        self.month = self.month.replace(day=1)
+        super().save(*args, **kwargs)
+
+    @property
+    def weekend_set(self):
+        return {int(d) for d in self.weekend_days.split(',') if d.strip().isdigit()}
+
+    def days(self):
+        import calendar
+        first = self.month.replace(day=1)
+        count = calendar.monthrange(first.year, first.month)[1]
+        return [first.replace(day=n) for n in range(1, count + 1)]
+
+    def weight(self, day):
+        return self.weekend_weight if day.weekday() in self.weekend_set else self.weekday_weight
+
+    def daily_targets(self):
+        """{date: share of the month's target}; shares add up to the target."""
+        days = self.days()
+        total = sum(self.weight(d) for d in days)
+        if not total:
+            return {d: 0.0 for d in days}
+        return {d: float(self.target * self.weight(d) / total) for d in days}
