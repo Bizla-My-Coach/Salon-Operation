@@ -1,0 +1,7 @@
+{{ service_options|json_script:"sv-service-options" }}
+<dialog class="sv-svc-dialog" data-service-dialog aria-labelledby="sv-svc-title">
+  <div class="sv-svc-dialog-head"><h2 id="sv-svc-title">Add a service <small data-service-for></small></h2><button type="button" class="button outline" data-service-close>Done</button></div>
+  <input type="search" class="form-control" placeholder="Type a name, category or code" aria-label="Search services" autocomplete="off" data-service-search>
+  <p class="sv-svc-count" data-service-count></p>
+  <div class="sv-svc-list" role="listbox" aria-label="Services" data-service-list></div>
+</dialog>

@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Assign staff · Hairship{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/simple-visit.css' %}">{% endblock %}
-{% block extra_js %}<script src="{% static 'js/simple-people.js' %}" defer></script><script src="{% static 'js/simple-assign.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/simple-people.js' %}" defer></script><script src="{% static 'js/simple-assign.js' %}" defer></script><script src="{% static 'js/service-picker.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="workflow-page sv-assign-page">
 <header class="page-head split">
@@ -19,8 +19,9 @@
   {% if show_search %}<input type="search" class="form-control sv-staff-search" placeholder="Search staff" aria-label="Search staff" data-staff-search>{% endif %}
   {% for p in panels %}{% include 'operations/includes/sv_assign_panel.html' %}{% endfor %}
   <template data-panel-template>{% with p=blank_panel active=True %}{% include 'operations/includes/sv_assign_panel.html' %}{% endwith %}</template>
-  <p class="sv-hint">No category tapped = staff choose Hair, Skin or Mani / Pedi themselves.</p>
+  <p class="sv-hint">No category tapped = staff choose Hair, Skin or Mani / Pedi themselves. + Service is optional{% if track_inventory %}; staff can add it on their card if you leave it out{% endif %}.</p>
   <div class="sv-save-bar"><button type="submit" class="button primary large block" data-send>Send to staff</button></div>
 </form>
+{% include 'operations/includes/sv_service_dialog.html' %}
 </div>
 {% endblock %}

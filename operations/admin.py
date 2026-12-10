@@ -33,7 +33,9 @@ from .models import (
 
 @admin.register(Branch)
 class BranchAdmin(admin.ModelAdmin):
-    list_display = ("branch_code", "store_code", "name", "active")
+    list_display = ("branch_code", "store_code", "name", "active", "track_inventory")
+    list_editable = ("track_inventory",)
+    list_filter = ("active", "track_inventory")
     search_fields = ("code", "store_code", "name")
 
     @admin.display(description="Branch code", ordering="code")

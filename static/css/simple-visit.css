@@ -216,3 +216,36 @@
 .sv-rate-btn.rated{background:#fff8e8;border-color:#f5d48a}
 .sv-stars-chip{color:#c98200;font-weight:800}
 .sv-rate-page .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Optional catalogue services: chips plus one searchable list in a dialog. */
+.sv-svc{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.sv-svc-chips{display:contents}
+.sv-svc-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;border:1px solid #9fd1b6;background:#eef8f2;border-radius:8px;padding:3px 4px 3px 8px;font-size:.76rem;font-weight:700;line-height:1.25}
+.sv-svc-chip>span{overflow-wrap:anywhere}
+.sv-svc-chip button{border:0;background:transparent;color:var(--muted);font-size:1rem;line-height:1;padding:2px 5px;cursor:pointer;border-radius:6px}
+.sv-svc-chip button:hover{background:rgba(0,0,0,.06);color:var(--ink)}
+.sv-svc-add{border:1px dashed var(--line);background:var(--card);color:var(--brand);border-radius:8px;padding:5px 9px;font-size:.76rem;font-weight:800;cursor:pointer}
+.sv-svc-add:hover{border-color:var(--brand)}
+.sv-svc-section .sv-svc{gap:8px}
+.sv-svc-section .sv-svc-chip{font-size:.88rem;padding:6px 6px 6px 12px;border-radius:10px}
+.sv-svc-section .sv-svc-add{font-size:.9rem;padding:10px 14px;border-radius:10px}
+.sv-svc-dialog{width:min(560px,calc(100vw - 24px));max-height:min(640px,calc(100vh - 40px));border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--card);color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.sv-svc-dialog[open]{display:flex;flex-direction:column;gap:10px}
+.sv-svc-dialog::backdrop{background:rgba(15,30,26,.45)}
+.sv-svc-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sv-svc-dialog-head h2{margin:0;font-size:1.1rem}
+.sv-svc-dialog-head small{color:var(--muted);font-weight:600;font-size:.85rem}
+.sv-svc-dialog input[type=search]{font-size:16px;min-height:46px}
+.sv-svc-count{margin:0;color:var(--muted);font-size:.78rem;font-weight:700}
+.sv-svc-list{overflow:auto;display:grid;align-content:start;gap:2px;min-height:120px;overscroll-behavior:contain}
+.sv-svc-option{text-align:left;border:0;background:transparent;color:var(--ink);padding:11px 10px;border-radius:8px;font-size:.9rem;cursor:pointer;min-height:44px}
+.sv-svc-option:hover,.sv-svc-option:focus-visible{background:#e9f4f1;color:var(--brand)}
+.sv-svc-option.added{color:var(--brand);font-weight:800}
+.sv-svc-option.added::after{content:" ✓"}
+[data-theme="dark"] .sv-svc-chip{background:#1f3a32;border-color:#2f5a4d}
+[data-theme="dark"] .sv-svc-option:hover{background:#24352e}
+@media(max-width:600px){.sv-svc-dialog{width:100vw;max-width:100vw;max-height:85vh;margin:auto 0 0;border-radius:16px 16px 0 0}}
+.sv-svc-line{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;font-size:.82rem}
+.sv-svc-line span{border:1px dashed #9fd1b6;border-radius:8px;padding:3px 8px;font-weight:700}
+.sv-svc-line small{color:var(--muted);font-weight:600}
+.sv-finished-row .sv-svc-line{grid-column:1/-1;margin-top:4px}

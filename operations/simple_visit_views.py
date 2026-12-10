@@ -22,6 +22,9 @@ from .decorators import roles_required
 from .models import Branch, Customer, Visit, VisitAssignment, VisitRating
 from .roster import working_branch, working_employees
 from .staff_names import display_names
+from .visit_services import (
+    allowed_ids, chips, clean_ids, clear_services, posted_chips, service_options, set_services, staff_services,
+)
 
 OPEN_VISIT = ['WAITING', 'ASSIGNED', 'IN_PROGRESS']
 ANY_IMAGE = 'img/types/any.png'
@@ -59,14 +62,23 @@ def _settle_visit(visit):
     visit.save(update_fields=['status', 'closed_at', 'updated_at'])
 
 
-def people_rows(visit, cards, skip_empty=False):
-    """Cards grouped by person for the manager board: customer first, then family / friends."""
+def people_rows(visit, cards, skip_empty=False, names=None):
+    """Cards grouped by person for the manager board: customer first, then family / friends.
+
+    Each row also lists the catalogue services added for that person, with the staff name.
+    """
     people = [visit.customer] + sorted(visit.guests.all(), key=lambda guest: guest.pk)
-    rows = [{'name': person.name, 'pk': person.pk, 'cards': []} for person in people]
+    rows = [{'name': person.name, 'pk': person.pk, 'cards': [], 'services': []} for person in people]
     by_pk = {row['pk']: row for row in rows}
     for card in cards:
         by_pk.setdefault(card.customer_id or visit.customer_id, rows[0])['cards'].append(card)
-    return [row for row in rows if row['cards'] or not skip_empty]
+    names = names or {}
+    for item in sorted(visit.staff_services.all(), key=lambda item: item.pk):
+        row = by_pk.get(item.customer_id)
+        if row is not None:
+            row['services'].append({'name': item.service.name,
+                                    'staff': names.get(item.employee_id) or staff_label(item.employee)})
+    return [row for row in rows if row['cards'] or row['services'] or not skip_empty]
 
 
 def _group(category):
@@ -130,19 +142,22 @@ def assign_staff(request, visit_id):
             staff.append(items[0].employee)
             staff_ids.add(items[0].employee_id)
     keys = [(f'p{person.pk}', person) for person in people]
+    existing_services = staff_services(visit)
     error = ''
     if request.method == 'POST':
         keys += [(key, None) for key in _new_keys(request)]
         removed = set(request.POST.getlist('remove')) - {keys[0][0]}
+        allowed = allowed_ids(visit)
         chosen = {}
         for key, person in keys:
             if key in removed:
                 continue
             for employee in staff:
                 picked = [c for c in dict.fromkeys(request.POST.getlist(f'category_{key}_{employee.pk}')) if c in categories]
-                # Tapping a category button on a tile also selects that staff member.
-                if request.POST.get(f'staff_{key}_{employee.pk}') or picked:
-                    chosen.setdefault(key, {})[employee.pk] = (employee, picked)
+                services = clean_ids(request.POST.getlist(f'service_{key}_{employee.pk}'), allowed)
+                # Tapping a category button or adding a service on a tile also selects that staff member.
+                if request.POST.get(f'staff_{key}_{employee.pk}') or picked or services:
+                    chosen.setdefault(key, {})[employee.pk] = (employee, picked, services)
         has_done = any(card.status == 'DONE' for items in cards.values() for card in items)
         if not chosen and not has_done:
             error = 'Tap at least one staff member.'
@@ -155,6 +170,7 @@ def assign_staff(request, visit_id):
                         if not any(card.status == 'DONE' for card in mine):
                             for card in mine:
                                 card.delete()
+                            clear_services(visit, person)
                             visit.guests.remove(person)
                         continue
                     if key in removed:
@@ -173,7 +189,10 @@ def assign_staff(request, visit_id):
                             for card in items:
                                 if card.status == 'ASSIGNED':
                                     card.delete()
-                    for employee_id, (employee, picked) in picks.items():
+                            if not any(card.status == 'DONE' for card in items):
+                                clear_services(visit, person, items[0].employee)
+                    for employee_id, (employee, picked, services) in picks.items():
+                        set_services(visit, person, employee, services, request.user)
                         items = cards.get((person.pk, employee_id), [])
                         covered = {_group(card.category) for card in items if card.status == 'DONE'}
                         if picked:
@@ -206,17 +225,20 @@ def assign_staff(request, visit_id):
             items = cards.get((person.pk, employee.pk), []) if person else []
             if request.method == 'POST':
                 picked = set(request.POST.getlist(f'category_{key}_{employee.pk}'))
-                checked = bool(request.POST.get(f'staff_{key}_{employee.pk}') or picked)
+                services = posted_chips(clean_ids(request.POST.getlist(f'service_{key}_{employee.pk}'), allowed_ids(visit)))
+                checked = bool(request.POST.get(f'staff_{key}_{employee.pk}') or picked or services)
             else:
                 picked = {_group(card.category) for card in items if card.category}
+                services = chips(existing_services.get((person.pk, employee.pk), [])) if person else []
                 checked = bool(items)
             done = {_group(card.category) for card in items if card.status == 'DONE'}
             rows.append({
                 'pk': employee.pk, 'name': names[employee.pk], 'busy': busy.get(employee.pk, 0),
-                'initial': names[employee.pk][:1].upper(), 'checked': checked or bool(done),
+                'initial': names[employee.pk][:1].upper(), 'pk_str': str(employee.pk), 'checked': checked or bool(done),
                 'saved': ', '.join(f'{card.category_label} {card.type_label}' for card in items if card.status == 'DONE'),
                 'cats': [{**choice, 'checked': choice['key'] in picked or choice['key'] in done,
                           'locked': choice['key'] in done} for choice in assign_choices()],
+                'services': services,
             })
         is_main = person is not None and person.pk == visit.customer_id
         has_done = person is not None and any(
@@ -235,6 +257,7 @@ def assign_staff(request, visit_id):
     blank = panel('__KEY__', None, 0)
     return render(request, 'operations/simple_assign.html', {
         'visit': visit, 'panels': panels, 'blank_panel': blank, 'error': error, 'show_search': len(ordered) > 6,
+        'service_options': service_options(), 'track_inventory': branch.track_inventory,
     })
 
 
@@ -323,6 +346,9 @@ def record_visit(request, visit_id):
         (card.customer_id or visit.customer_id) == person.pk for card in all_cards)]
     keys = [(f'p{person.pk}', person) for person in shown]
     cats = _category_choices()
+    track = visit.branch.track_inventory
+    service_ids = allowed_ids(visit)
+    my_services = {cid: rows for (cid, eid), rows in staff_services(visit).items() if eid == request.user.pk}
     errors = []
     if request.method == 'POST':
         keys += [(key, None) for key in _new_keys(request)]
@@ -347,16 +373,20 @@ def record_visit(request, visit_id):
                 allowed = concern_codes(category)
                 concerns = [c for c in dict.fromkeys(request.POST.getlist(f'concern_{key}_{category}')) if c in allowed]
                 entries.append((category, choice, concerns))
-            plan.append((person, raw_name, entries))
+            services = clean_ids(request.POST.getlist(f'svc_{key}'), service_ids)
+            if track and not services:
+                errors.append(f'Add the service you did for {label}.')
+            plan.append((person, raw_name, entries, services))
         if not any_picked and not errors:
             errors.append('Tap at least one of Hair, Skin, Manicure or Pedicure.')
         if not errors:
             now = timezone.now()
             with transaction.atomic():
                 visit = Visit.objects.select_for_update().get(pk=visit.pk)
-                for person, raw_name, entries in plan:
+                for person, raw_name, entries, services in plan:
                     if person is None:
                         person = _add_guest(visit, raw_name)
+                    set_services(visit, person, request.user, services, request.user)
                     cards = mine.get(person.pk, [])
                     by_category = {card.category: card for card in cards if card.category in CATEGORIES}
                     spare = [card for card in cards if card.category not in CATEGORIES and card.status == 'ASSIGNED']
@@ -420,10 +450,14 @@ def record_visit(request, visit_id):
             names = display_names([card.employee for card in others.get(person.pk, [])])
             with_others = [f'{names[card.employee_id]}: {card.category_label}' for card in others.get(person.pk, [])]
         typed = request.POST.get(f'name_{key}', '') if posted else ''
+        if posted:
+            services = posted_chips(clean_ids(request.POST.getlist(f'svc_{key}'), service_ids))
+        else:
+            services = chips(my_services.get(person.pk, [])) if person else []
         return {
             'key': key, 'new': person is None, 'main': person is not None and person.pk == visit.customer_id,
             'name': person.name if person else _guest_name(typed, number), 'typed_name': typed,
-            'sections': sections, 'hint': hint, 'others': with_others,
+            'sections': sections, 'hint': hint, 'others': with_others, 'services': services, 'track': track,
             'visits': person.visits.count() + person.guest_visits.count() if person else 0,
         }
     first_new = visit.guests.count() + 1
@@ -431,7 +465,7 @@ def record_visit(request, visit_id):
     panels = [panel(key, person, numbers.get(key, 0)) for key, person in keys]
     return render(request, 'operations/record_visit.html', {
         'visit': visit, 'panels': panels, 'blank_panel': panel('__KEY__', None, 0), 'errors': errors,
-        'next_guest': first_new + len(numbers),
+        'next_guest': first_new + len(numbers), 'service_options': service_options(), 'track_inventory': track,
     })
 
 
