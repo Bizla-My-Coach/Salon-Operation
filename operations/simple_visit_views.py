@@ -4,6 +4,7 @@ No invoice, review or verification: the visit closes by itself once every
 assigned staff member has saved their card.
 """
 import re
+from datetime import timedelta
 
 from django.contrib import messages
 from django.db import transaction
@@ -27,6 +28,7 @@ from .visit_services import (
 )
 
 OPEN_VISIT = ['WAITING', 'ASSIGNED', 'IN_PROGRESS']
+RATING_WINDOW = timedelta(hours=2)
 ANY_IMAGE = 'img/types/any.png'
 
 
@@ -476,20 +478,28 @@ def rate_visit(request, visit_id):
     _require_simple_flow()
     branch = working_branch(request.user)
     card = (VisitAssignment.objects.filter(visit_id=visit_id, visit__branch=branch, employee=request.user, status='DONE')
-            .select_related('visit__customer').first())
+            .select_related('visit__customer').order_by('-completed_at').first())
     if branch is None or card is None:
         raise Http404('You have not finished this customer.')
     visit = card.visit
     rating = VisitRating.objects.filter(visit=visit, employee=request.user).first()
+    # The customer rates once, on the staff phone, right after the visit. A rating cannot be
+    # changed afterwards, and a customer who has left can no longer be "rated" later.
+    if rating is None and card.completed_at and timezone.now() - card.completed_at > RATING_WINDOW:
+        messages.error(request, 'Ratings can only be given within 2 hours of finishing the customer.')
+        return redirect('employee_dashboard')
     if request.method == 'POST':
+        if rating is not None:
+            messages.info(request, 'This customer has already rated the visit.')
+            return redirect(f"{reverse('rate_visit', args=[visit.pk])}?thanks=1")
         stars = request.POST.get('stars', '')
         if stars not in {'1', '2', '3', '4', '5'}:
             messages.error(request, 'Tap a star first.')
             return redirect('rate_visit', visit_id=visit.pk)
-        VisitRating.objects.update_or_create(visit=visit, employee=request.user, defaults={'stars': int(stars)})
+        VisitRating.objects.get_or_create(visit=visit, employee=request.user, defaults={'stars': int(stars)})
         return redirect(f"{reverse('rate_visit', args=[visit.pk])}?thanks=1")
     return render(request, 'operations/rate_visit.html', {
-        'visit': visit, 'rating': rating, 'thanks': request.GET.get('thanks') == '1' and rating is not None,
+        'visit': visit, 'rating': rating, 'thanks': rating is not None,
         'first_name': visit.customer.name.split()[0] if visit.customer.name else '',
     })
 

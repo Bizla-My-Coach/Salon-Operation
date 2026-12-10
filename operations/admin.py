@@ -398,6 +398,11 @@ class ReviewTargetForm(_forms.ModelForm):
         if self.instance.pk:
             self.initial['weekend_days'] = sorted(self.instance.weekend_set)
 
+    def clean_month(self):
+        # Saved as the 1st of the month; normalise here so the duplicate check sees the real value.
+        month = self.cleaned_data['month']
+        return month.replace(day=1) if month else month
+
     def clean_weekend_days(self):
         return ','.join(str(d) for d in sorted(self.cleaned_data['weekend_days']))
 
