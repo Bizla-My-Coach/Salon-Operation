@@ -25,6 +25,10 @@ class Branch(TimeStamped):
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=30, blank=True)
     active = models.BooleanField(default=True)
+    track_inventory = models.BooleanField(
+        default=False,
+        help_text='Staff must add the service they did on every visit card, so stock can be tracked.',
+    )
 
     def __str__(self):
         return f"{self.code} - {self.name}"
@@ -491,6 +495,29 @@ class VisitAssignment(TimeStamped):
 
     def __str__(self):
         return f"Visit #{self.visit_id} {self.category} - {self.employee}"
+
+
+class VisitStaffService(TimeStamped):
+    """Simple visit flow: a catalogue service one staff member does for one person on a visit.
+
+    Optional for most branches. The manager can add it when assigning staff, and
+    the staff member can add or remove services when saving their card. Branches
+    that track inventory require at least one per saved card.
+    """
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="staff_services")
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="staff_services")
+    employee = models.ForeignKey(User, on_delete=models.PROTECT, related_name="visit_staff_services")
+    service = models.ForeignKey(Service, on_delete=models.PROTECT, related_name="visit_staff_services")
+    added_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="visit_staff_services_added")
+
+    class Meta:
+        ordering = ["visit_id", "id"]
+        constraints = [models.UniqueConstraint(fields=["visit", "customer", "employee", "service"],
+                                               name="one_staff_service_per_person")]
+        indexes = [models.Index(fields=["employee", "created_at"])]
+
+    def __str__(self):
+        return f"Visit #{self.visit_id} {self.service.name} - {self.employee}"
 
 
 class VisitService(TimeStamped):

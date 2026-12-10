@@ -18,6 +18,7 @@
       <div class="sv-tile-cats" role="group" aria-label="Categories for {{ row.name }}">
         {% for c in row.cats %}<label title="{{ c.label }}"><input type="checkbox" name="category_{{ p.key }}_{{ row.pk }}" value="{{ c.key }}"{% if c.checked %} checked{% endif %}{% if c.locked %} disabled{% endif %}><span>{{ c.label }}</span></label>{% endfor %}
       </div>
+      {% with field='service_'|add:p.key|add:'_'|add:row.pk_str for_name=row.name services=row.services %}{% include 'operations/includes/sv_service_picker.html' %}{% endwith %}
     </div>
     {% empty %}<div class="empty-state"><b>No staff on duty</b><span>Set today's roster first.</span></div>
     {% endfor %}

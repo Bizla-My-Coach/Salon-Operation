@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from .decorators import roles_required
 from .models import (
-    Branch, FeedbackAnswer, GoogleReview, Invoice, Visit, VisitService, VisitTask,
+    Branch, FeedbackAnswer, GoogleReview, Invoice, Visit, VisitService, VisitStaffService, VisitTask,
 )
 from .roster import working_branch
 from .workflow import OPENING_TASK_TYPES
@@ -36,6 +36,11 @@ def _period(request):
 
 def _grouped(query, field, **aggregates):
     return {row[field]: row for row in query.values(field).annotate(**aggregates)}
+
+
+def _staff_services(branch_filter, start):
+    """Simple visit flow services (staff + catalogue service), on visits that were not cancelled."""
+    return VisitStaffService.objects.filter(created_at__gte=start, **branch_filter).exclude(visit__status='CANCELLED')
 
 
 def _open_google_reviews():
@@ -70,6 +75,8 @@ def _branch_rows(branches, start):
                                     employee_completed_at__gte=start),
         'visit__branch_id', done=Count('pk'),
     )
+    simple_services = _grouped(_staff_services({'visit__branch_id__in': ids}, start),
+                               'visit__branch_id', done=Count('pk'))
     skipped = _grouped(
         VisitTask.objects.filter(visit_service__visit__branch_id__in=ids, status='SKIPPED',
                                  completed_at__gte=start).exclude(task_type__in=OPENING_TASK_TYPES),
@@ -101,7 +108,7 @@ def _branch_rows(branches, start):
             'to_check': to_check.get(pid, {}).get('total', 0),
             'bills': b.get('count', 0),
             'revenue': b.get('revenue') or 0,
-            'services_done': services.get(pid, {}).get('done', 0),
+            'services_done': services.get(pid, {}).get('done', 0) + simple_services.get(pid, {}).get('done', 0),
             'skipped': skipped.get(pid, {}).get('total', 0),
             'feedback_rating': feedback.get(pid, {}).get('rating'),
             'feedback_count': feedback.get(pid, {}).get('count', 0),
@@ -160,10 +167,15 @@ def _daily(branch, first, last, start):
 
 
 def _branch_detail(branch, first, last, start):
-    services = (
-        VisitService.objects.filter(visit__branch=branch, status__in=DONE_SERVICE, employee_completed_at__gte=start)
-        .values('service__name').annotate(total=Count('pk')).order_by('-total', 'service__name')[:6]
-    )
+    counts = {}
+    for query in (
+        VisitService.objects.filter(visit__branch=branch, status__in=DONE_SERVICE, employee_completed_at__gte=start),
+        _staff_services({'visit__branch': branch}, start),
+    ):
+        for row in query.values('service__name').annotate(total=Count('pk')):
+            counts[row['service__name']] = counts.get(row['service__name'], 0) + row['total']
+    services = [{'service__name': name, 'total': total}
+                for name, total in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:6]]
     top = max([s['total'] for s in services] + [1])
     team = (
         VisitService.objects.filter(visit__branch=branch, employee_completed_at__gte=start, status__in=DONE_SERVICE)
@@ -177,11 +189,19 @@ def _branch_detail(branch, first, last, start):
         .values('feedback__visit__services__employee__username').annotate(avg=Avg('rating'))
         .values_list('feedback__visit__services__employee__username', 'avg')
     )
-    staff = []
+    staff = {}
     for person in team:
         name = f"{person['employee__first_name']} {person['employee__last_name']}".strip() or person['employee__username']
-        staff.append({'name': name, 'done': person['done'], 'skipped': person['skipped'],
-                      'rating': feedback.get(person['employee__username'])})
+        staff[person['employee__username']] = {'name': name, 'done': person['done'], 'skipped': person['skipped'],
+                                               'rating': feedback.get(person['employee__username'])}
+    for person in (_staff_services({'visit__branch': branch}, start)
+                   .values('employee__first_name', 'employee__last_name', 'employee__username')
+                   .annotate(done=Count('pk'))):
+        name = f"{person['employee__first_name']} {person['employee__last_name']}".strip() or person['employee__username']
+        entry = staff.setdefault(person['employee__username'],
+                                 {'name': name, 'done': 0, 'skipped': 0, 'rating': feedback.get(person['employee__username'])})
+        entry['done'] += person['done']
+    staff = sorted(staff.values(), key=lambda entry: (-entry['done'], entry['name'].lower()))
     reviews = (
         GoogleReview.objects.filter(environment='production', branch=branch)
         .order_by('-google_created_at')[:5]
