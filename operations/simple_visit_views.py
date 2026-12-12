@@ -21,6 +21,7 @@ from .customer_types import (
 from .decorators import roles_required
 from .models import Branch, Customer, Visit, VisitAssignment, VisitRating
 from .roster import working_branch, working_employees
+from .inventory import reconcile_visit
 from .staff_names import display_names
 from .visit_services import (
     allowed_ids, chips, clean_ids, clear_services, posted_chips, service_options, set_services, staff_services,
@@ -209,6 +210,7 @@ def assign_staff(request, visit_id):
                             VisitAssignment.objects.create(visit=visit, customer=person, employee=employee,
                                                            assigned_by=request.user)
                 _settle_visit(visit)
+                reconcile_visit(visit, request.user)
             total = len({employee_id for picks in chosen.values() for employee_id in picks})
             messages.success(request, f'{visit.customer.name} sent to {total} staff.')
             return redirect('manager_dashboard')
@@ -412,6 +414,7 @@ def record_visit(request, visit_id):
                         if card.pk not in used:
                             card.delete()  # unticked or never needed (e.g. Mani / Pedi became Manicure only)
                 _settle_visit(visit)
+                reconcile_visit(visit, request.user)
             messages.success(request, f'{visit.customer.name}: saved.')
             return redirect('employee_dashboard')
 

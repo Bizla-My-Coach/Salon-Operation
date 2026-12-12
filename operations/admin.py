@@ -6,6 +6,9 @@ from django.utils import timezone
 from .models import (
     Branch,
     BranchDuty,
+    BranchStock,
+    ServiceProduct,
+    StockMovement,
     Chair,
     Customer,
     Equipment,
@@ -439,3 +442,26 @@ class ReviewTargetAdmin(admin.ModelAdmin):
         from django.utils.html import format_html_join
         return format_html_join(', ', '{} {}: {}', ((d.strftime('%a'), d.day, round(v, 1))
             for d, v in obj.daily_targets().items()))
+
+
+@admin.register(ServiceProduct)
+class ServiceProductAdmin(admin.ModelAdmin):
+    list_display = ("service", "item", "quantity")
+    search_fields = ("service__name", "item__name")
+
+
+@admin.register(BranchStock)
+class BranchStockAdmin(admin.ModelAdmin):
+    list_display = ("branch", "item", "quantity", "low_level", "updated_at")
+    list_filter = ("branch",)
+    search_fields = ("item__name",)
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "branch", "item", "kind", "quantity", "balance_after", "service", "employee")
+    list_filter = ("branch", "kind")
+    search_fields = ("item__name", "service__name", "note")
+
+    def has_change_permission(self, request, obj=None):
+        return False
