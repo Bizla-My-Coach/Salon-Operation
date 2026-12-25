@@ -12,6 +12,7 @@ def acting_branch(request):
     )), 'acting_branch': None, 'simple_flow': simple_flow_enabled()}
     if profile and profile.role == "GENERAL_MANAGER":
         context['acting_branch'] = working_branch(user)
+    context['low_stock_count'] = _low_stock_count(user, profile)
     match = getattr(request, 'resolver_match', None)
     view = match.url_name if match else ''
     fast = {
@@ -36,3 +37,19 @@ def acting_branch(request):
         'live_full_page': view in full,
     })
     return context
+
+
+def _low_stock_count(user, profile):
+    """Products at or under their alert level: the user's branch, or every branch for admins."""
+    if not user.is_authenticated or not (user.is_superuser or (profile and profile.role in ('ADMIN', 'GENERAL_MANAGER', 'MANAGER'))):
+        return 0
+    from .inventory import low_stock
+    from .models import Branch
+    if user.is_superuser or profile.role in ('ADMIN', 'GENERAL_MANAGER'):
+        branches = Branch.objects.filter(active=True)
+    else:
+        branch = working_branch(user) or profile.branch
+        if branch is None:
+            return 0
+        branches = [branch]
+    return low_stock(branches).count()

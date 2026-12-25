@@ -1,0 +1,1 @@
+{% if low_stock_count %}<div class="stock-alert-banner" role="status"><span>⚠ {{ low_stock_count }} product{{ low_stock_count|pluralize }} {% if low_stock_count == 1 %}is{% else %}are{% endif %} low or out of stock.</span><a href="{% url 'inventory_stock' %}?show=ALERT">View stock →</a></div>{% endif %}

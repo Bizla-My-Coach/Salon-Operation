@@ -10,8 +10,16 @@ from . import google_review_views
 from . import report_views
 from . import daily_report_views
 from . import public_views
+from . import inventory_views
 from . import simple_visit_views
 urlpatterns=[
+path('inventory/', inventory_views.inventory_stock, name='inventory_stock'),
+path('inventory/stock-in/', inventory_views.inventory_stock_in, name='inventory_stock_in'),
+path('inventory/count/', inventory_views.inventory_count, name='inventory_count'),
+path('inventory/history/', inventory_views.inventory_history, name='inventory_history'),
+path('inventory/products/', inventory_views.inventory_products, name='inventory_products'),
+path('inventory/service-products/', inventory_views.inventory_service_products, name='inventory_service_products'),
+path('inventory/branches/', inventory_views.inventory_branches, name='inventory_branches'),
 path('manager/visit/<int:visit_id>/assign-staff/', simple_visit_views.assign_staff, name='assign_staff'),
 path('employee/visit/<int:visit_id>/take/', simple_visit_views.take_customer, name='take_customer'),
 path('employee/customer/<int:pk>/', simple_visit_views.pick_type, name='pick_type'),

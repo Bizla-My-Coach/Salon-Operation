@@ -213,6 +213,9 @@ class Service(TimeStamped):
     base_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     notes = models.TextField(blank=True)
     active = models.BooleanField(default=True)
+    # Set once an admin edits the product list in the app; until then the
+    # SOP workbook's task inventory is used for stock deduction.
+    products_customised = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["category", "name"]
@@ -316,6 +319,11 @@ class InventoryItem(TimeStamped):
     resource_type = models.CharField(max_length=50, blank=True)
     notes = models.TextField(blank=True)
     active = models.BooleanField(default=True)
+    # Warn when a branch has this much or less (in base units). 0 = only warn when it runs out.
+    low_stock_level = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+
+    class Meta:
+        ordering = ["name"]
 
     def __str__(self):
         return f"{self.code} - {self.name}"
@@ -1249,3 +1257,71 @@ class ReviewTarget(TimeStamped):
         if not total:
             return {d: 0.0 for d in days}
         return {d: float(self.target * self.weight(d) / total) for d in days}
+
+
+class ServiceProduct(TimeStamped):
+    """A product a service uses, edited in the app (Inventory > Service products)."""
+    service = models.ForeignKey(Service, on_delete=models.CASCADE, related_name="products")
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="service_products")
+    quantity = models.DecimalField(max_digits=12, decimal_places=3)
+
+    class Meta:
+        ordering = ["item__name"]
+        constraints = [models.UniqueConstraint(fields=["service", "item"], name="one_product_line_per_service")]
+
+    def __str__(self):
+        return f"{self.service.name}: {self.quantity} {self.item.base_unit} {self.item.name}"
+
+
+class BranchStock(models.Model):
+    """How much of a product a branch has now, in the product's base unit."""
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="stock")
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="branch_stock")
+    quantity = models.DecimalField(max_digits=14, decimal_places=3, default=0)
+    # Overrides the product's low stock level for this branch when set.
+    low_level = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["item__name"]
+        constraints = [models.UniqueConstraint(fields=["branch", "item"], name="one_stock_row_per_branch_item")]
+
+    @property
+    def alert_level(self):
+        return self.low_level if self.low_level is not None else self.item.low_stock_level
+
+    @property
+    def state(self):
+        if self.quantity <= 0:
+            return "OUT"
+        if self.quantity <= self.alert_level:
+            return "LOW"
+        return "OK"
+
+    def __str__(self):
+        return f"{self.branch.code} {self.item.name}: {self.quantity}"
+
+
+class StockMovement(models.Model):
+    """Every change to a branch's stock. Quantity is signed: + in, - out."""
+    KINDS = [("IN", "Stock in"), ("USE", "Used in service"), ("RETURN", "Service removed"),
+             ("COUNT", "Stock count"), ("ADJUST", "Adjustment")]
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="stock_movements")
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="movements")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    balance_after = models.DecimalField(max_digits=14, decimal_places=3)
+    visit = models.ForeignKey(Visit, on_delete=models.SET_NULL, null=True, blank=True, related_name="stock_movements")
+    customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    employee = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="stock_used")
+    service = models.ForeignKey(Service, on_delete=models.SET_NULL, null=True, blank=True, related_name="stock_movements")
+    note = models.CharField(max_length=250, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="stock_movements_made")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["branch", "created_at"]), models.Index(fields=["visit", "kind"])]
+
+    def __str__(self):
+        return f"{self.branch.code} {self.kind} {self.quantity} {self.item.name}"
