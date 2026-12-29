@@ -23,6 +23,16 @@ def simple_visits(branch, days):
             .order_by('created_at', 'pk'))
 
 
+def phone_matching_day(branch, day):
+    """Match this day's bills by phone? Yes with the simple flow on, unless the day was
+    run on the older SOP flow: it has app bills and no simple-flow visits."""
+    if not simple_flow_enabled():
+        return False
+    if not Invoice.objects.filter(branch=branch, status='COMPLETED', created_at__date=day).exists():
+        return True
+    return simple_visits(branch, {day}).exists()
+
+
 def match_by_phone(rows):
     """Simple visit flow: a bill matches the visit with the same customer phone on the same day."""
     branch_id = rows[0].branch_id
@@ -47,8 +57,19 @@ def match_invoices(rows, settings=None):
     rows = list(rows)
     if not rows:
         return rows
-    if simple_flow_enabled():
-        return match_by_phone(rows)
+    branch_id = rows[0].branch_id
+    phone_days = {day for day in {row.sale_date for row in rows} if phone_matching_day(branch_id, day)}
+    by_phone = [row for row in rows if row.sale_date in phone_days]
+    if by_phone:
+        match_by_phone(by_phone)
+    by_number = [row for row in rows if row.sale_date not in phone_days]
+    if by_number:
+        match_by_number(by_number, settings)
+    return rows
+
+
+def match_by_number(rows, settings=None):
+    """Older SOP flow: a bill matches the app invoice with the same number (977, 977/2, ...)."""
     settings = settings or InvoiceSettings.current()
     numbers = {row.invoice_number for row in rows}
     app = defaultdict(list)
@@ -63,6 +84,7 @@ def match_invoices(rows, settings=None):
         invoice = next((i for i in visits if '/' not in i.invoice_number[len(settings.invoice_prefix):]),
                        visits[0] if visits else None)
         row.app_invoice = invoice
+        row.app_visit = None
         row.app_visits = len(visits)
         row.app_amount = sum((i.amount for i in visits), Decimal('0')) if visits else None
         if not fits:
@@ -73,7 +95,7 @@ def match_invoices(rows, settings=None):
             # The app stores the price-list total, so compare with the amount before discount and tax.
             excel = row.sub_total if row.sub_total is not None else row.gross_total
             row.match_status = 'MATCHED' if abs(excel - row.app_amount) <= settings.amount_tolerance else 'AMOUNT_DIFF'
-    SalesInvoice.objects.bulk_update(rows, ['match_status', 'app_invoice', 'app_amount'])
+    SalesInvoice.objects.bulk_update(rows, ['match_status', 'app_invoice', 'app_amount', 'app_visit'])
     return rows
 
 
