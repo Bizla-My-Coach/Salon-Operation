@@ -47,6 +47,7 @@
       <div><dt>Customers</dt><dd>{{ row.customers }}</dd></div>
       <div><dt>Google</dt><dd>{% if row.google_stars %}{{ row.google_stars|floatformat:1 }}★{% else %}—{% endif %}</dd></div>
       <div><dt>Feedback</dt><dd>{% if row.feedback_rating %}{{ row.feedback_rating|floatformat:1 }}/5{% else %}—{% endif %}</dd></div>
+      <div><dt>Stock alerts</dt><dd>{% if row.stock_alerts %}<span class="report-flag">{{ row.stock_alerts }}</span>{% else %}0{% endif %}</dd></div>
     </dl>
     {% if row.attention %}<ul class="report-attention">{% for item in row.attention %}<li>{{ item }}</li>{% endfor %}</ul>
     {% else %}<p class="report-calm">Nothing waiting. Work, bills and reviews are up to date.</p>{% endif %}
@@ -57,9 +58,9 @@
 
 <h2 class="section-title">Side-by-side</h2>
 <div class="report-table-wrap"><table class="report-table">
-  <thead><tr><th>Branch</th><th>Customers</th><th>Services done</th><th>Money</th><th>Average bill</th><th>Feedback</th><th>Google</th><th>Open now</th></tr></thead>
-  <tbody>{% for row in rows %}<tr><td><a href="?period={{ period }}&branch={{ row.branch.pk }}"><b>{{ row.branch.name }}</b></a></td><td>{{ row.customers }}</td><td>{{ row.services_done }}</td><td>₹{{ row.revenue|floatformat:"0g" }}</td><td>₹{{ row.average_bill|floatformat:"0g" }}</td><td>{% if row.feedback_rating %}{{ row.feedback_rating|floatformat:1 }}/5{% else %}—{% endif %}</td><td>{% if row.google_stars %}{{ row.google_stars|floatformat:1 }}★ ({{ row.google_count }}){% else %}—{% endif %}</td><td>{{ row.open_now }}</td></tr>{% endfor %}</tbody>
-  <tfoot><tr><td><b>Total</b></td><td>{{ total.customers }}</td><td>{{ total.services_done }}</td><td>₹{{ total.revenue|floatformat:"0g" }}</td><td>₹{{ total.average_bill|floatformat:"0g" }}</td><td>{% if total.feedback_rating %}{{ total.feedback_rating|floatformat:1 }}/5{% else %}—{% endif %}</td><td>{% if total.google_stars %}{{ total.google_stars|floatformat:1 }}★ ({{ total.google_count }}){% else %}—{% endif %}</td><td>{{ total.open_now }}</td></tr></tfoot>
+  <thead><tr><th>Branch</th><th>Customers</th><th>Services done</th><th>Money</th><th>Average bill</th><th>Feedback</th><th>Google</th><th>Open now</th><th>Stock alerts</th><th>Count shortages</th></tr></thead>
+  <tbody>{% for row in rows %}<tr><td><a href="?period={{ period }}&branch={{ row.branch.pk }}"><b>{{ row.branch.name }}</b></a></td><td>{{ row.customers }}</td><td>{{ row.services_done }}</td><td>₹{{ row.revenue|floatformat:"0g" }}</td><td>₹{{ row.average_bill|floatformat:"0g" }}</td><td>{% if row.feedback_rating %}{{ row.feedback_rating|floatformat:1 }}/5{% else %}—{% endif %}</td><td>{% if row.google_stars %}{{ row.google_stars|floatformat:1 }}★ ({{ row.google_count }}){% else %}—{% endif %}</td><td>{{ row.open_now }}</td><td>{% if row.stock_alerts %}<span class="report-flag">{{ row.stock_alerts }}</span>{% else %}0{% endif %}</td><td>{% if row.stock_shortages %}<span class="report-flag">{{ row.stock_shortages }}</span>{% else %}0{% endif %}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td><b>Total</b></td><td>{{ total.customers }}</td><td>{{ total.services_done }}</td><td>₹{{ total.revenue|floatformat:"0g" }}</td><td>₹{{ total.average_bill|floatformat:"0g" }}</td><td>{% if total.feedback_rating %}{{ total.feedback_rating|floatformat:1 }}/5{% else %}—{% endif %}</td><td>{% if total.google_stars %}{{ total.google_stars|floatformat:1 }}★ ({{ total.google_count }}){% else %}—{% endif %}</td><td>{{ total.open_now }}</td><td>{{ total.stock_alerts }}</td><td>{{ total.stock_shortages }}</td></tr></tfoot>
 </table></div>
 
 {% else %}
@@ -94,6 +95,49 @@
     {% for d in daily %}<div class="report-day" title="{{ d.day|date:'D j M' }}: {{ d.customers }} customers, ₹{{ d.revenue|floatformat:'0g' }}"><b>{{ d.customers }}</b><div class="report-day-bar"><div style="height:{{ d.height }}%"></div></div><small>{% if daily|length > 10 %}{{ d.day|date:"j" }}{% else %}{{ d.day|date:"D" }}{% endif %}</small></div>{% endfor %}
   </div>
 </article>
+{% endif %}
+
+<h2 class="section-title" id="stock">Stock</h2>
+{% if not stock.has_any %}
+<div class="panel dashboard-empty"><strong>No stock recorded for {{ selected.name }} in this period</strong><p>{% if stock.tracking %}Record deliveries with Stock in and do a stock count under Inventory.{% else %}This branch does not track stock yet. Deliveries and counts can still be recorded under Inventory.{% endif %}</p></div>
+{% else %}
+<section class="report-two">
+  <article class="panel report-panel">
+    <header class="dashboard-panel-head"><div><span class="dashboard-overline">USED BY SERVICES</span><h2>Products used</h2></div><span class="dashboard-count">{% if stock.tracking %}{{ stock.service_uses }} service{{ stock.service_uses|pluralize }}{% else %}Not tracking{% endif %}</span></header>
+    <div class="report-bars">
+      {% for u in stock.used %}<div class="report-bar-row"><span>{{ u.name }}</span><strong>{{ u.text }} {{ u.unit }}</strong><div class="dashboard-chart-track"><div style="width:{{ u.width }}%"></div></div></div>
+      {% empty %}<p class="muted">{% if stock.tracking %}No products used by services in this period.{% else %}This branch does not track stock, so services don't take products.{% endif %}</p>{% endfor %}
+    </div>
+  </article>
+  <article class="panel report-panel">
+    <header class="dashboard-panel-head"><div><span class="dashboard-overline">STOCK COUNT</span><h2>Count adjustments</h2></div>{% if stock.shortages %}<span class="report-status warn">{{ stock.shortages }} short</span>{% elif stock.adjustments %}<span class="report-status ok">No shortages</span>{% endif %}</header>
+    <p class="muted report-stock-note">Differences found when staff counted the shelf, kept apart from what services used. A minus means less was on the shelf than the app expected.</p>
+    <div class="report-table-wrap"><table class="report-table">
+      <thead><tr><th>Product</th><th>Difference</th><th>Counts</th></tr></thead>
+      <tbody>{% for a in stock.adjustments %}<tr><td><b>{{ a.name }}</b></td><td>{% if a.short %}<span class="report-flag">{{ a.text }} {{ a.unit }}</span>{% else %}{{ a.text }} {{ a.unit }}{% endif %}</td><td>{{ a.counts }}</td></tr>
+      {% empty %}<tr><td colspan="3">No count differences in this period.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </article>
+</section>
+<section class="report-two">
+  <article class="panel report-panel">
+    <header class="dashboard-panel-head"><div><span class="dashboard-overline">DELIVERIES</span><h2>Stock in</h2></div></header>
+    <div class="report-table-wrap"><table class="report-table">
+      <thead><tr><th>Product</th><th>Received</th></tr></thead>
+      <tbody>{% for r in stock.received %}<tr><td><b>{{ r.name }}</b></td><td>{{ r.text }} {{ r.unit }}</td></tr>
+      {% empty %}<tr><td colspan="2">No deliveries recorded in this period.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </article>
+  <article class="panel report-panel">
+    <header class="dashboard-panel-head"><div><span class="dashboard-overline">RIGHT NOW</span><h2>Low or out of stock</h2></div>{% if stock.alerts %}<span class="report-status warn">{{ stock.alerts|length }}</span>{% else %}<span class="report-status ok">All fine</span>{% endif %}</header>
+    <div class="report-table-wrap"><table class="report-table">
+      <thead><tr><th>Product</th><th>On hand</th><th>Status</th></tr></thead>
+      <tbody>{% for a in stock.alerts %}<tr><td><b>{{ a.name }}</b></td><td>{{ a.text }} {{ a.unit }}</td><td><span class="report-flag">{% if a.state == 'OUT' %}Out{% else %}Low{% endif %}</span></td></tr>
+      {% empty %}<tr><td colspan="3">Nothing is low.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <footer class="dashboard-panel-foot"><span class="dashboard-dot"></span><a href="{% url 'inventory_history' %}{% if see_all %}?branch={{ selected.pk }}{% endif %}">Full stock history</a></footer>
+  </article>
+</section>
 {% endif %}
 
 <section class="report-two">

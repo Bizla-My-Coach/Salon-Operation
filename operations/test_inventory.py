@@ -194,5 +194,22 @@ class InventoryTests(TestCase):
         self.assertEqual(page.context['by_service'], [{'name': 'Haircut', 'count': 1}])
         self.assertEqual(page.context['by_product'][0]['total'], '20')
 
+    def test_branch_report_shows_stock_with_count_adjustments_apart(self):
+        self.stock_in(self.shampoo, '1000')
+        self.serve([self.cut])  # uses 20 ml
+        self.client.force_login(self.manager)
+        self.client.post(reverse('inventory_count'), {f'count_{self.shampoo.pk}': '900'})  # 80 ml short
+        page = self.client.get(reverse('branch_reports'), {'period': 'today'})
+        stock = page.context['stock']
+        self.assertEqual([(u['name'], u['text']) for u in stock['used']], [('Shampoo', '20')])
+        self.assertEqual([(a['name'], a['text'], a['short']) for a in stock['adjustments']], [('Shampoo', '−80', True)])
+        self.assertEqual([(r['name'], r['text']) for r in stock['received']], [('Shampoo', '1000')])
+        self.assertContains(page, 'Count adjustments')
+        self.assertContains(page, 'Stock count found less than expected for 1 product')
+        self.client.force_login(self.admin)
+        overview = self.client.get(reverse('branch_reports'), {'period': 'today'})
+        row = next(r for r in overview.context['rows'] if r['branch'] == self.branch)
+        self.assertEqual((row['stock_shortages'], overview.context['total']['stock_shortages']), (1, 1))
+
 
 del _flow  # keep the simple visit suite from running twice

@@ -61,3 +61,4 @@ html[data-theme=dark] .report-status.warn,html[data-theme=dark] .report-flag,htm
 html[data-theme=dark] .report-stars.s1,html[data-theme=dark] .report-stars.s2{background:#4a2b28;color:#f0aaa0}
 @media(max-width:1000px){.report-two{grid-template-columns:1fr}}
 @media(max-width:650px){.report-periods{width:100%}.report-periods a{flex:1;text-align:center;padding:8px 6px;font-size:13px}.report-panel{padding:20px 16px}.report-daily{height:150px;gap:5px}.report-daily.dense b{display:none}}
+.report-stock-note{font-size:.82rem;margin:-4px 0 10px}
