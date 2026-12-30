@@ -1,5 +1,6 @@
 """Validate resolved Compose JSON without printing its credentials (Linux host)."""
 import json
+import os
 import sys
 
 
@@ -79,7 +80,8 @@ def validate(config, https=False):
         require(len(ports) == 2)
         require({(p.get('target'), str(p.get('published')), p.get('protocol'),
                   p.get('host_ip', '0.0.0.0')) for p in ports} ==
-                {(80, '80', 'tcp', '0.0.0.0'), (443, '443', 'tcp', '0.0.0.0')})
+                {(80, os.environ.get('SALONOPS_TEST_HTTP_PORT', '80'), 'tcp', '0.0.0.0'),
+                 (443, os.environ.get('SALONOPS_TEST_HTTPS_PORT', '443'), 'tcp', '0.0.0.0')})
         require(volumes['caddy_data'] == {'name': 'salonops-dev-caddy-data'})
         require(volumes['caddy_config'] == {'name': 'salonops-dev-caddy-config'})
         mounts = proxy.get('volumes', [])

@@ -26,6 +26,9 @@ cp "$root/scripts/"*.sh "$root/scripts/validate_preview.py" "$tmp/scripts/"
     echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 32)"
 } > "$tmp/app.env"
 export SALONOPS_IMAGE=salon-operation:local
+# Hosted runners sometimes already have a listener on 80/443, so publish the
+# CI proxy on high ports. Real test servers keep the 80/443 defaults.
+export SALONOPS_TEST_HTTP_PORT=18080 SALONOPS_TEST_HTTPS_PORT=18443
 source "$tmp/scripts/preview_common.sh"
 load_preview "$tmp/app.env" salonops-dev "$tmp/compose.preview.yaml" "$tmp/backups"
 cleanup() {
@@ -66,12 +69,12 @@ done
 [[ "$ready" == true ]]
 headers="$tmp/https.headers"
 curl --fail --silent --show-error --retry 5 --retry-connrefused \
-    --cacert "$tmp/root.crt" --resolve operations.shahinanalytics.com:443:127.0.0.1 \
-    -D "$headers" https://operations.shahinanalytics.com/login/ > /dev/null
+    --cacert "$tmp/root.crt" --resolve operations.shahinanalytics.com:18443:127.0.0.1 \
+    -D "$headers" https://operations.shahinanalytics.com:18443/login/ > /dev/null
 grep -qi 'set-cookie:.*Secure' "$headers"
 grep -qi 'strict-transport-security: max-age=300' "$headers"
-code=$(curl --silent --show-error --resolve operations.shahinanalytics.com:80:127.0.0.1 \
-    -o /dev/null -w '%{http_code}' http://operations.shahinanalytics.com/login/)
+code=$(curl --silent --show-error --resolve operations.shahinanalytics.com:18080:127.0.0.1 \
+    -o /dev/null -w '%{http_code}' http://operations.shahinanalytics.com:18080/login/)
 [[ "$code" == 308 ]]
 dc exec -T web python -c "import os; assert 'POSTGRES_ADMIN_PASSWORD' not in os.environ; assert os.environ['DEBUG']=='False'; assert os.environ['SESSION_COOKIE_SECURE']=='True'"
 bash "$tmp/scripts/backup_preview.sh" "$tmp/app.env" salonops-dev "$tmp/compose.test.yaml" "$tmp/backups"
