@@ -1,0 +1,16 @@
+<header class="dashboard-heading">
+  <div>
+    <span class="dashboard-overline">INVENTORY{% if branch and branch_picker or branch and not see_all %} · {{ branch.name|upper }}{% endif %}</span>
+    <h1>{{ heading }}</h1>
+    <p>{{ intro }}</p>
+  </div>
+  {% if branch_picker %}
+  <form class="inv-branch-picker" method="get">
+    <label class="sr-only" for="inv-branch">Branch</label>
+    <select id="inv-branch" name="branch" class="form-control" onchange="this.form.submit()">{% for b in branches %}<option value="{{ b.pk }}"{% if b.pk == branch.pk %} selected{% endif %}>{{ b.name }}{% if b.track_inventory %} · tracking{% endif %}</option>{% endfor %}</select>
+    <noscript><button class="button primary small" type="submit">Show</button></noscript>
+  </form>
+  {% endif %}
+</header>
+<nav class="inv-tabs" aria-label="Inventory">{% for t in tabs %}<a href="{{ t.url }}"{% if t.current %} aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
+{% if branch and not branch.track_inventory and branch_picker or branch and not branch.track_inventory and not see_all %}{% if tab != 'inventory_products' %}<p class="inv-note">{{ branch.name }} does not track stock yet, so services done here don't take stock away. You can still record stock in and counts.{% if see_all %} Turn it on under <a href="{% url 'inventory_branches' %}">Branches</a>.{% endif %}</p>{% endif %}{% endif %}

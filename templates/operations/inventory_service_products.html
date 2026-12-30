@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Service products · Hairship{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/inventory.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'js/catalogue-combobox.js' %}" defer></script><script src="{% static 'js/inventory.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="salon-dashboard inventory-page">
+{% with heading='Service products' intro='What each service uses, per customer. This is taken from the branch stock when a staff member saves the service.' %}{% include 'operations/includes/inventory_head.html' %}{% endwith %}
+<section class="inv-kpis" aria-label="Service product lists">
+  <article><span>Active services</span><strong>{{ summary.total }}</strong></article>
+  <article><span>List set in the app</span><strong>{{ summary.app }}</strong></article>
+  <article><span>Using the SOP workbook list</span><strong>{{ summary.sop }}</strong></article>
+  <article class="{% if summary.none %}warn{% endif %}"><span>No products yet</span><strong>{{ summary.none }}</strong></article>
+</section>
+<article class="panel inv-panel">
+  <form method="get" class="lookup-form catalogue-lookup"><div><label id="isp-label" for="isp-service">Service</label><div class="service-combobox catalogue-combobox"><input type="text" id="isp-search" class="form-control service-combobox-input" placeholder="Search or choose a service" autocomplete="off" role="combobox" aria-labelledby="isp-label" aria-controls="isp-options" aria-expanded="false" aria-autocomplete="list"><div class="service-combobox-menu" id="isp-options" role="listbox" aria-labelledby="isp-label"></div><select id="isp-service" name="service" class="form-control"><option value="">Choose a service</option>{% for s in services %}<option value="{{ s.pk }}"{% if service and s.pk == service.pk %} selected{% endif %}>{{ s.name }} · {{ s.category }} · {{ s.code }}</option>{% endfor %}</select></div></div><button class="button primary" type="submit">Open</button></form>
+</article>
+{% if service %}
+<article class="panel inv-panel">
+  <header class="dashboard-panel-head"><div><span class="dashboard-overline">{{ service.code }}{% if service.category %} · {{ service.category|upper }}{% endif %}</span><h2>{{ service.name }}</h2></div>
+    {% if source == 'app' %}<span class="inv-state ok">Set in the app</span>{% elif source == 'sop' %}<span class="inv-state low">From SOP workbook</span>{% else %}<span class="inv-state out">No products</span>{% endif %}</header>
+  {% if source == 'sop' %}<p class="inv-note">This list comes from the SOP workbook. Check the amounts and press Save to make it the app's list.</p>{% elif source == 'none' %}<p class="inv-note">This service has no products yet, so it won't take any stock away. Add what one customer uses.</p>{% endif %}
+  {% if errors %}<div class="notice error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+  <form method="post" data-single-submit data-recipe-form>
+    {% csrf_token %}<input type="hidden" name="service" value="{{ service.pk }}">
+    <div class="inv-recipe" data-recipe-rows>
+      <div class="inv-recipe-head"><span>Product</span><span>Amount per customer</span><span></span></div>
+      {% for r in rows %}
+      <div class="inv-recipe-row" data-recipe-row>
+        <select name="item" class="form-control" aria-label="Product"><option value="">Choose a product</option>{% for i in items %}<option value="{{ i.pk }}"{% if i.pk == r.item %} selected{% endif %}>{{ i.label }}</option>{% endfor %}</select>
+        <input name="quantity" class="form-control" value="{{ r.quantity }}" inputmode="decimal" placeholder="e.g. 5" aria-label="Amount">
+        <button type="button" class="button outline small" data-recipe-remove aria-label="Remove line">×</button>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="inv-recipe-actions">
+      <button type="button" class="button outline" data-recipe-add>+ Add a line</button>
+      <button type="submit" class="button primary">Save product list</button>
+      {% if source == 'app' %}<button type="submit" name="action" value="reset" class="button outline" formnovalidate>Use the SOP workbook list instead</button>{% endif %}
+    </div>
+    <p class="muted inv-small">Amounts are in each product's unit (shown in brackets). Missing a product? Add it under <a href="{% url 'inventory_products' %}">Products</a>.</p>
+  </form>
+</article>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% load static inventory_tags %}
+{% block title %}Products · Hairship{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/inventory.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'js/inventory.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="salon-dashboard inventory-page">
+{% with heading='Products' intro='The products branches stock and services use. Units are what stock is counted in.' %}{% include 'operations/includes/inventory_head.html' %}{% endwith %}
+<section class="inv-layout">
+  <div class="inv-main">
+    <article class="panel inv-panel">
+      <div class="inv-toolbar">
+        <form method="get" class="inv-search-form"><input type="search" name="q" value="{{ q }}" class="form-control inv-search" placeholder="Search {{ total }} products" aria-label="Search products" data-inv-search></form>
+      </div>
+      {% if items %}
+      <div class="inv-table-wrap"><table class="inv-table" data-inv-table>
+        <thead><tr><th>Product</th><th>Unit</th><th>Pack</th><th class="num">Alert at</th><th class="num">Services</th><th></th></tr></thead>
+        <tbody>{% for i in items %}<tr data-inv-row data-name="{{ i.name|lower }} {{ i.category|lower }} {{ i.code|lower }}"{% if not i.active %} class="inactive"{% endif %}>
+          <td><b>{{ i.name }}</b><small>{{ i.code }}{% if i.category %} · {{ i.category }}{% endif %}{% if not i.active %} · not in use{% endif %}</small></td>
+          <td>{{ i.base_unit|default:'—' }}</td>
+          <td>{% if i.purchase_pack_quantity %}{{ i.purchase_pack_quantity|qty }} {{ i.base_unit }}{% if i.purchase_pack_unit %} / {{ i.purchase_pack_unit }}{% endif %}{% else %}—{% endif %}</td>
+          <td class="num">{{ i.low_stock_level|qty }}</td>
+          <td class="num">{{ i.app_services|add:i.sop_services }}{% if i.branches_low %}<small class="inv-low-note">low in {{ i.branches_low }} branch{{ i.branches_low|pluralize:"es" }}</small>{% endif %}</td>
+          <td><a class="button outline small" href="?edit={{ i.pk }}">Edit</a></td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}
+      <div class="empty-state"><b>{% if q %}No product matches “{{ q }}”{% else %}No products yet{% endif %}</b><span>Add the first one on the right.</span></div>
+      {% endif %}
+    </article>
+  </div>
+  <aside class="inv-side">
+    <article class="panel inv-panel" id="product-form">
+      <header class="dashboard-panel-head"><div><span class="dashboard-overline">{% if editing %}EDIT {{ editing.code }}{% else %}NEW PRODUCT{% endif %}</span><h2>{% if editing %}{{ editing.name }}{% else %}Add a product{% endif %}</h2></div></header>
+      <form method="post" class="inv-form" data-single-submit>
+        {% csrf_token %}{% if editing %}<input type="hidden" name="edit" value="{{ editing.pk }}">{% endif %}
+        {% for field in form %}
+        <div class="inv-field{% if field.field.widget.input_type == 'checkbox' %} inv-check{% endif %}">{% if field.field.widget.input_type == 'checkbox' %}<label>{{ field }} {{ field.label }}</label>{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}{% for e in field.errors %}<p class="field-error">{{ e }}</p>{% endfor %}</div>
+        {% endfor %}
+        <datalist id="unit-list">{% for u in units %}<option value="{{ u }}">{% endfor %}</datalist>
+        <button class="button primary block" type="submit">{% if editing %}Save changes{% else %}Add product{% endif %}</button>
+        {% if editing %}<a class="button outline block" href="{% url 'inventory_products' %}">Cancel</a>{% endif %}
+      </form>
+    </article>
+  </aside>
+</section>
+</div>
+{% endblock %}

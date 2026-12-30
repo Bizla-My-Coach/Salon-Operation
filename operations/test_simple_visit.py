@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import Branch, Customer, Invoice, Visit, VisitAssignment, VisitRating
 
@@ -387,14 +390,27 @@ class SimpleVisitFlowTests(TestCase):
         response = self.client.post(url, {'stars': '4'})
         self.assertRedirects(response, url + '?thanks=1')
         self.assertContains(self.client.get(url + '?thanks=1'), 'Thank you, Riya!')
-        self.client.post(url, {'stars': '5'})  # asking again replaces the rating
+        self.client.post(url, {'stars': '5'})  # a given rating cannot be changed afterwards
         rating = VisitRating.objects.get()
-        self.assertEqual((rating.visit, rating.employee, rating.stars), (visit, self.anu, 5))
-        self.assertContains(self.client.get(reverse('employee_dashboard')), '5/5')
+        self.assertEqual((rating.visit, rating.employee, rating.stars), (visit, self.anu, 4))
+        self.assertContains(self.client.get(url), 'Thank you, Riya!')  # no star form once rated
+        self.assertContains(self.client.get(reverse('employee_dashboard')), '4/5')
         self.client.force_login(self.bina)
         self.assertEqual(self.client.get(url).status_code, 404)
         self.client.force_login(self.manager)
-        self.assertContains(self.client.get(reverse('manager_dashboard') + '?view=finished'), '★ 5')
+        self.assertContains(self.client.get(reverse('manager_dashboard') + '?view=finished'), '★ 4')
+
+    def test_rating_closes_two_hours_after_the_customer_is_finished(self):
+        visit = self.create_customer(name='Late Rater')
+        key = self.key(visit)
+        self.client.post(reverse('assign_staff', args=[visit.pk]), self.staff(visit, self.anu, 'HAIR'))
+        self.client.force_login(self.anu)
+        self.record(visit, {f'cat_{key}': 'HAIR', f'type_{key}_HAIR': 'WAVY'})
+        VisitAssignment.objects.filter(visit=visit).update(completed_at=timezone.now() - timedelta(hours=3))
+        url = reverse('rate_visit', args=[visit.pk])
+        self.assertRedirects(self.client.get(url), reverse('employee_dashboard'), fetch_redirect_response=False)
+        self.client.post(url, {'stars': '5'})
+        self.assertFalse(VisitRating.objects.exists())
 
 
 class StaffNameTests(TestCase):

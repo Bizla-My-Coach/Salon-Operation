@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Stock count · Hairship{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/inventory.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'js/inventory.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="salon-dashboard inventory-page">
+{% with heading='Stock count' intro='Count what is on the shelf and type it in. Leave a box empty if you did not count it. The difference is saved in History.' %}{% include 'operations/includes/inventory_head.html' %}{% endwith %}
+{% if no_branch %}
+<div class="panel dashboard-empty"><strong>No branch linked to your account</strong><p>Ask an admin to set your home branch or today's roster.</p></div>
+{% else %}
+{% if errors %}<div class="notice error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<article class="panel inv-panel">
+  <div class="inv-toolbar">
+    <nav class="inv-filters" aria-label="Which products">
+      <a href="{{ stocked_url }}"{% if not show_all %} aria-current="page"{% endif %}>Products this branch has</a>
+      <a href="{{ all_url }}"{% if show_all %} aria-current="page"{% endif %}>All products</a>
+    </nav>
+    <input type="search" class="form-control inv-search" placeholder="Search products" aria-label="Search products" data-inv-search>
+  </div>
+  {% if rows %}
+  <form method="post" data-single-submit>
+    {% csrf_token %}{% if see_all %}<input type="hidden" name="branch" value="{{ branch.pk }}">{% endif %}{% if show_all %}<input type="hidden" name="all" value="1">{% endif %}
+    <div class="inv-table-wrap"><table class="inv-table inv-count" data-inv-table>
+      <thead><tr><th>Product</th><th class="num">App says</th><th>Counted</th><th>Alert at <small>this branch</small></th></tr></thead>
+      <tbody>{% for r in rows %}<tr data-inv-row data-name="{{ r.item.name|lower }} {{ r.item.category|lower }}">
+        <td><b>{{ r.item.name }}</b><small>{{ r.item.category|default:'—' }}</small></td>
+        <td class="num"><b>{{ r.on_hand }}</b> <small>{{ r.unit }}</small></td>
+        <td><input class="form-control" name="count_{{ r.item.pk }}" value="{{ r.count }}" inputmode="decimal" placeholder="{{ r.on_hand }}" aria-label="Counted {{ r.item.name }} in {{ r.unit }}"></td>
+        <td><input class="form-control" name="level_{{ r.item.pk }}" value="{{ r.level }}" inputmode="decimal" placeholder="{{ r.default_level }}" aria-label="Alert level for {{ r.item.name }}"></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="inv-count-foot">
+      <input name="note" class="form-control" maxlength="250" placeholder="Note, e.g. Monthly count" aria-label="Note">
+      <button class="button primary" type="submit">Save count</button>
+    </div>
+    <p class="muted inv-small">Alert at: leave empty to use the product's normal level (shown in grey).</p>
+  </form>
+  {% else %}
+  <div class="empty-state"><b>No products yet</b><span>{% if show_all %}Add products first.{% else %}Switch to All products to count something the branch has not had before.{% endif %}</span></div>
+  {% endif %}
+</article>
+{% endif %}
+</div>
+{% endblock %}

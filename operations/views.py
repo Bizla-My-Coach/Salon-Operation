@@ -626,7 +626,7 @@ def manager_dashboard(request):
             .select_related('customer')
             .prefetch_related(Prefetch('services',queryset=services),'invoice',
                               Prefetch('category_assignments',queryset=VisitAssignment.objects.select_related('employee').exclude(status='CANCELLED')),
-                              'guests')
+                              'guests',Prefetch('staff_services',queryset=VisitStaffService.objects.select_related('service','employee')))
             .order_by('created_at','id'))
     simple = simple_flow_enabled()
     staff_names = display_names(working_employees(branch)) if simple else {}
@@ -636,7 +636,7 @@ def manager_dashboard(request):
             item.image = card_image(item, show_type=False)  # managers see the category, not the type
             item.staff_name = staff_names.get(item.employee_id, item.employee.get_full_name() or item.employee.username)
         if simple:
-            visit.people_rows = people_rows(visit, visit.simple_assignments)
+            visit.people_rows = people_rows(visit, visit.simple_assignments, names=staff_names)
         active_services = [item for item in visit.services.all() if item.status != 'CANCELLED']
         visit.active_services = active_services
         visit.active_service_count = len(active_services)
@@ -656,12 +656,13 @@ def manager_dashboard(request):
                                            category_assignments__isnull=False)
                       .select_related('customer').prefetch_related(Prefetch(
                           'category_assignments', queryset=VisitAssignment.objects.filter(status='DONE').select_related('employee')),
-                          'guests', 'ratings')
+                          'guests', 'ratings',
+                          Prefetch('staff_services', queryset=VisitStaffService.objects.select_related('service', 'employee')))
                       .distinct().order_by('-closed_at')[:30]) if simple and branch else []
     for visit in finished_today:
         for item in visit.category_assignments.all():
             item.staff_name = staff_names.get(item.employee_id, item.employee.get_full_name() or item.employee.username)
-        visit.people_rows = people_rows(visit, visit.category_assignments.all(), skip_empty=True)
+        visit.people_rows = people_rows(visit, visit.category_assignments.all(), skip_empty=True, names=staff_names)
         stars = [r.stars for r in visit.ratings.all()]
         visit.stars = round(sum(stars) / len(stars), 1) if stars else None
     return render(request, 'operations/manager_dashboard.html', {

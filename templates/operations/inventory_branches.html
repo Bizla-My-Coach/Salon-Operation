@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Inventory branches · Hairship{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/inventory.css' %}">{% endblock %}
+{% block content %}
+<div class="salon-dashboard inventory-page">
+{% with heading='Branches' intro='Choose which branches track stock. In these branches staff must add the service they did, and its products are taken from stock.' %}{% include 'operations/includes/inventory_head.html' %}{% endwith %}
+<article class="panel inv-panel">
+  <form method="post" data-single-submit>
+    {% csrf_token %}
+    <div class="inv-branch-list">
+      {% for r in rows %}
+      <label class="inv-branch-row"><input type="checkbox" name="track" value="{{ r.branch.pk }}"{% if r.branch.track_inventory %} checked{% endif %}>
+        <span><b>{{ r.branch.name }}</b><small>{{ r.branch.code }} · {{ r.products }} product{{ r.products|pluralize }} in stock list{% if r.low %} · <em>{{ r.low }} low or out</em>{% endif %}</small></span>
+        <i class="inv-switch" aria-hidden="true"></i></label>
+      {% endfor %}
+    </div>
+    <button class="button primary" type="submit">Save</button>
+  </form>
+  <p class="muted inv-small">Turning tracking on only affects services saved from then on. Branches without tracking still see the optional + Service step.</p>
+</article>
+</div>
+{% endblock %}

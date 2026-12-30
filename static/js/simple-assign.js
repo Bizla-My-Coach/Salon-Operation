@@ -22,8 +22,11 @@
     var box = tile.querySelector('[data-staff]');
     if (input.matches('.sv-tile-cats input') && input.checked) {
       box.checked = true;  // a category tap also selects the person
+    } else if (input.matches('[data-service-picker]') && input.querySelector('input')) {
+      box.checked = true;  // so does adding a service
     } else if (input === box && !box.checked) {
       tile.querySelectorAll('.sv-tile-cats input:not(:disabled)').forEach(function (c) { c.checked = false; });
+      tile.querySelectorAll('.sv-svc-chip').forEach(function (chip) { chip.remove(); });
     }
     sync();
   });

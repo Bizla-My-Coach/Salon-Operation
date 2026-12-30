@@ -314,3 +314,20 @@ class DailyReportPhoneMatchTests(TestCase):
         self.assertContains(full, 'Customers in app')
         self.assertContains(full, 'Bills and match result')
         self.assertContains(full, 'No phone on bill')
+
+    def test_days_run_on_the_older_bill_flow_still_match_by_invoice_number(self):
+        # 9 April was entered with app bills before the simple flow; its report must not turn into "Not in app".
+        old_day = timezone.make_aware(timezone.datetime(2026, 4, 9, 12))
+        visit = Visit.objects.create(branch=self.north, customer=Customer.objects.create(name='Old Flow'),
+                                     status='CLOSED', created_by=self.manager)
+        Invoice.objects.create(visit=visit, invoice_number='INV/26-27/11', amount=500, entered_by=self.manager)
+        Invoice.objects.update(created_at=old_day)
+        Visit.objects.filter(pk=visit.pk).update(created_at=old_day)
+        VisitAssignment.objects.filter(visit__created_at__date=date(2026, 4, 9)).delete()
+        self.client.force_login(self.manager)
+        rows = [[1, 'INV/26-27/11', 'Old Flow', '', 'Female', '09/04/2026 05:00 PM', 'SALE', 0, 500, 500, 0, 500, 25, 0, 525]]
+        self.client.post(reverse('daily_report'), {'date': '2026-04-09', 'report_file': workbook(BILL_HEADERS, rows)})
+        page = self.client.get(reverse('daily_report'), {'date': '2026-04-09'})
+        row = SalesInvoice.objects.get(sale_date=date(2026, 4, 9))
+        self.assertEqual((row.match_status, row.app_invoice.invoice_number), ('MATCHED', 'INV/26-27/11'))
+        self.assertFalse(page.context['by_phone'])

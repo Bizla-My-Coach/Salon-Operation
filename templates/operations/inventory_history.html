@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% load static inventory_tags %}
+{% block title %}Stock history · Hairship{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/inventory.css' %}">{% endblock %}
+{% block content %}
+<div class="salon-dashboard inventory-page">
+{% with heading='History' intro='Every change to stock: deliveries, services done, removed services and counts.' %}{% include 'operations/includes/inventory_head.html' %}{% endwith %}
+{% if no_branch %}
+<div class="panel dashboard-empty"><strong>No branch linked to your account</strong><p>Ask an admin to set your home branch or today's roster.</p></div>
+{% else %}
+<form class="inv-history-filter" method="get">
+  {% if see_all %}<input type="hidden" name="branch" value="{{ branch.pk }}">{% endif %}
+  <select name="days" class="form-control" aria-label="Period" onchange="this.form.submit()">{% for d, label in day_choices %}<option value="{{ d }}"{% if d == days %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="kind" class="form-control" aria-label="Type" onchange="this.form.submit()"><option value="">All changes</option>{% for k, label in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="item" class="form-control" aria-label="Product" onchange="this.form.submit()"><option value="">All products</option>{% for i in items %}<option value="{{ i.pk }}"{% if i.pk|stringformat:'s' == item_id %} selected{% endif %}>{{ i.name }}</option>{% endfor %}</select>
+  <noscript><button class="button primary small">Show</button></noscript>
+</form>
+<section class="inv-usage">
+  <article class="panel inv-panel"><h3>Used most</h3>{% for r in by_product|slice:':8' %}<p><span>{{ r.name }}</span><b>{{ r.total }} {{ r.unit }}</b></p>{% empty %}<p class="muted">Nothing used in this period.</p>{% endfor %}</article>
+  <article class="panel inv-panel"><h3>Services that used stock</h3>{% for r in by_service %}<p><span>{{ r.name }}</span><b>{{ r.count }} visit{{ r.count|pluralize }}</b></p>{% empty %}<p class="muted">None in this period.</p>{% endfor %}</article>
+  <article class="panel inv-panel"><h3>By staff</h3>{% for r in by_staff %}<p><span>{{ r.name }}</span><b>{{ r.count }} visit{{ r.count|pluralize }}</b></p>{% empty %}<p class="muted">None in this period.</p>{% endfor %}</article>
+</section>
+<article class="panel inv-panel">
+  {% if moves %}
+  <div class="inv-table-wrap"><table class="inv-table">
+    <thead><tr><th>When</th><th>Product</th><th>What happened</th><th class="num">Change</th><th class="num inv-hide-phone">After</th></tr></thead>
+    <tbody>{% for m in moves %}<tr>
+      <td><b>{{ m.created_at|date:"j M" }}</b><small>{{ m.created_at|date:"H:i" }}</small></td>
+      <td><b>{{ m.item.name }}</b></td>
+      <td><span class="inv-kind {{ m.kind|lower }}">{{ m.get_kind_display }}</span>
+        <small>{% if m.service %}{{ m.service.name }}{% if m.customer %} · {{ m.customer.name }}{% endif %}{% if m.employee %} · {{ m.employee.get_full_name|default:m.employee.username }}{% endif %}{% elif m.created_by %}by {{ m.created_by.get_full_name|default:m.created_by.username }}{% endif %}{% if m.note %} · {{ m.note }}{% endif %}</small></td>
+      <td class="num {% if m.quantity < 0 %}minus{% else %}plus{% endif %}">{% if m.quantity > 0 %}+{% endif %}{{ m.quantity|qty }} <small>{{ m.item.base_unit }}</small></td>
+      <td class="num inv-hide-phone">{{ m.balance_after|qty }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% if moves|length == 300 %}<p class="muted inv-small">Showing the latest 300. Pick a product or a shorter period to see more.</p>{% endif %}
+  {% else %}
+  <div class="empty-state"><b>No changes in this period</b><span>Stock in, services done and counts show up here.</span></div>
+  {% endif %}
+</article>
+{% endif %}
+</div>
+{% endblock %}

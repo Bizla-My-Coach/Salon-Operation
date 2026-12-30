@@ -34,4 +34,8 @@
     </div>
   </fieldset>
   {% endfor %}
+  <div class="sv-fieldset sv-svc-section">
+    <p class="sv-question">Service done {% if p.track %}<small>Required · add every service you did</small>{% else %}<small>Optional</small>{% endif %}</p>
+    {% with field='svc_'|add:p.key for_name=p.name services=p.services %}{% include 'operations/includes/sv_service_picker.html' %}{% endwith %}
+  </div>
 </section>

@@ -6,6 +6,9 @@ from django.utils import timezone
 from .models import (
     Branch,
     BranchDuty,
+    BranchStock,
+    ServiceProduct,
+    StockMovement,
     Chair,
     Customer,
     Equipment,
@@ -33,7 +36,9 @@ from .models import (
 
 @admin.register(Branch)
 class BranchAdmin(admin.ModelAdmin):
-    list_display = ("branch_code", "store_code", "name", "active")
+    list_display = ("branch_code", "store_code", "name", "active", "track_inventory")
+    list_editable = ("track_inventory",)
+    list_filter = ("active", "track_inventory")
     search_fields = ("code", "store_code", "name")
 
     @admin.display(description="Branch code", ordering="code")
@@ -396,6 +401,11 @@ class ReviewTargetForm(_forms.ModelForm):
         if self.instance.pk:
             self.initial['weekend_days'] = sorted(self.instance.weekend_set)
 
+    def clean_month(self):
+        # Saved as the 1st of the month; normalise here so the duplicate check sees the real value.
+        month = self.cleaned_data['month']
+        return month.replace(day=1) if month else month
+
     def clean_weekend_days(self):
         return ','.join(str(d) for d in sorted(self.cleaned_data['weekend_days']))
 
@@ -437,3 +447,26 @@ class ReviewTargetAdmin(admin.ModelAdmin):
         from django.utils.html import format_html_join
         return format_html_join(', ', '{} {}: {}', ((d.strftime('%a'), d.day, round(v, 1))
             for d, v in obj.daily_targets().items()))
+
+
+@admin.register(ServiceProduct)
+class ServiceProductAdmin(admin.ModelAdmin):
+    list_display = ("service", "item", "quantity")
+    search_fields = ("service__name", "item__name")
+
+
+@admin.register(BranchStock)
+class BranchStockAdmin(admin.ModelAdmin):
+    list_display = ("branch", "item", "quantity", "low_level", "updated_at")
+    list_filter = ("branch",)
+    search_fields = ("item__name",)
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "branch", "item", "kind", "quantity", "balance_after", "service", "employee")
+    list_filter = ("branch", "kind")
+    search_fields = ("item__name", "service__name", "note")
+
+    def has_change_permission(self, request, obj=None):
+        return False

@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% load static inventory_tags %}
+{% block title %}Inventory · Hairship{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/inventory.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'js/inventory.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="salon-dashboard inventory-page">
+{% with heading='Stock' intro='What the branch has now. Services done take products away automatically; deliveries are added with Stock in.' %}{% include 'operations/includes/inventory_head.html' %}{% endwith %}
+{% if no_branch %}
+<div class="panel dashboard-empty"><strong>No branch linked to your account</strong><p>Ask an admin to set your home branch or today's roster.</p></div>
+{% else %}
+<section class="inv-layout">
+  <div class="inv-main">
+    <section class="inv-kpis" aria-label="Stock summary">
+      <article><span>Products in stock list</span><strong>{{ counts.all }}</strong></article>
+      <article class="{% if counts.LOW %}warn{% endif %}"><span>Low stock</span><strong>{{ counts.LOW }}</strong></article>
+      <article class="{% if counts.OUT %}bad{% endif %}"><span>Out of stock</span><strong>{{ counts.OUT }}</strong></article>
+    </section>
+    <article class="panel inv-panel">
+      <div class="inv-toolbar">
+        <nav class="inv-filters" aria-label="Filter">{% for key, label, n in filters %}<a href="{{ filter_url }}{% if '?' in filter_url %}&{% else %}?{% endif %}show={{ key }}"{% if key == show %} aria-current="page"{% endif %}>{{ label }} <em>{{ n }}</em></a>{% endfor %}</nav>
+        <input type="search" class="form-control inv-search" placeholder="Search products" aria-label="Search products" data-inv-search>
+      </div>
+      {% if rows %}
+      <div class="inv-table-wrap"><table class="inv-table" data-inv-table>
+        <thead><tr><th>Product</th><th class="num">On hand</th><th class="num inv-hide-phone">Alert at</th><th class="num inv-hide-phone">Used, {{ usage_days }} days</th><th>Status</th></tr></thead>
+        <tbody>{% for r in rows %}<tr data-inv-row data-name="{{ r.item.name|lower }} {{ r.item.category|lower }}">
+          <td><b>{{ r.item.name }}</b><small>{{ r.item.category|default:'—' }}</small></td>
+          <td class="num"><b>{{ r.quantity|qty }}</b> <small>{{ r.item.base_unit }}</small></td>
+          <td class="num inv-hide-phone">{{ r.alert_level|qty }}</td>
+          <td class="num inv-hide-phone">{{ r.used|qty }}{% if r.days_left is not None %}<small class="inv-days">~{{ r.days_left }} day{{ r.days_left|pluralize }} left</small>{% endif %}</td>
+          <td><span class="inv-state {{ r.state|lower }}">{% if r.state == 'OUT' %}Out{% elif r.state == 'LOW' %}Low{% else %}OK{% endif %}</span></td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}
+      <div class="empty-state"><b>{% if show %}Nothing here{% else %}No stock recorded yet{% endif %}</b><span>{% if show %}No products match this filter.{% else %}Use Stock in to add what the branch has, or do a Stock count.{% endif %}</span></div>
+      {% endif %}
+    </article>
+  </div>
+  <aside class="inv-side">
+    <article class="panel inv-panel">
+      <header class="dashboard-panel-head"><div><span class="dashboard-overline">DELIVERY</span><h2>Stock in</h2></div></header>
+      {% if items %}
+      <form method="post" action="{% url 'inventory_stock_in' %}" class="inv-form" data-single-submit data-stock-in>
+        {% csrf_token %}{% if see_all %}<input type="hidden" name="branch" value="{{ branch.pk }}">{% endif %}
+        <label for="si-item">Product</label>
+        <select id="si-item" name="item" class="form-control" required data-stock-item>
+          <option value="">Choose a product</option>
+          {% for i in items %}<option value="{{ i.pk }}" data-unit="{{ i.unit }}" data-pack="{{ i.pack }}" data-pack-unit="{{ i.pack_unit }}">{{ i.label }}</option>{% endfor %}
+        </select>
+        <label for="si-amount">How much came in</label>
+        <div class="inv-amount"><input id="si-amount" name="amount" class="form-control" inputmode="decimal" required placeholder="e.g. 2">
+          <select name="unit" class="form-control" aria-label="Unit" data-stock-unit><option value="base">units</option><option value="pack">packs</option></select></div>
+        <small class="muted" data-stock-hint>Choose a product to see its unit and pack size.</small>
+        <label for="si-note">Note <small>optional</small></label>
+        <input id="si-note" name="note" class="form-control" maxlength="250" placeholder="Supplier, bill number…">
+        <button class="button primary block" type="submit">Add to {{ branch.name }}</button>
+      </form>
+      {% else %}
+      <p class="muted">No products yet.{% if see_all %} <a href="{% url 'inventory_products' %}">Add products</a> first.{% else %} Ask an admin to add products.{% endif %}</p>
+      {% endif %}
+    </article>
+    <article class="panel inv-panel inv-help">
+      <h3>How stock goes down</h3>
+      <p>When a staff member saves a customer's card with a service, the products on that service's list are taken from this branch. If the service is removed later, they are put back.</p>
+      <p>Do a <a href="{% for t in tabs %}{% if t.name == 'inventory_count' %}{{ t.url }}{% endif %}{% endfor %}">Stock count</a> now and then to correct any difference.</p>
+    </article>
+  </aside>
+</section>
+{% endif %}
+</div>
+{% endblock %}

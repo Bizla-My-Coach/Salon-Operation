@@ -1,0 +1,4 @@
+<div class="sv-svc" data-service-picker data-field="{{ field }}" data-for="{{ for_name }}">
+  <div class="sv-svc-chips" data-service-chips>{% for s in services %}<span class="sv-svc-chip" title="{{ s.label }}"><span>{{ s.name }}</span><input type="hidden" name="{{ field }}" value="{{ s.id }}"><button type="button" data-service-remove aria-label="Remove {{ s.name }}">×</button></span>{% endfor %}</div>
+  <button type="button" class="sv-svc-add" data-service-add>+ Service</button>
+</div>

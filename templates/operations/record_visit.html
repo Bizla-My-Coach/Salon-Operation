@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}{{ visit.customer.name }} · Hairship{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/simple-visit.css' %}">{% endblock %}
-{% block extra_js %}<script src="{% static 'js/simple-people.js' %}" defer></script><script src="{% static 'js/record-visit.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/simple-people.js' %}" defer></script><script src="{% static 'js/record-visit.js' %}" defer></script><script src="{% static 'js/service-picker.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="service-back-nav"><a class="button outline" href="{% url 'employee_dashboard' %}">← My customers</a></div>
 <header class="page-head">
@@ -21,4 +21,5 @@
   <template data-panel-template>{% with p=blank_panel active=True %}{% include 'operations/includes/sv_record_panel.html' %}{% endwith %}</template>
   <div class="sv-save-bar"><button type="submit" class="button primary large block" data-submit>Submit</button></div>
 </form>
+{% include 'operations/includes/sv_service_dialog.html' %}
 {% endblock %}
